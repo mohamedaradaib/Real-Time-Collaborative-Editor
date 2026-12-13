@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import "./App.css";
 import io from "socket.io-client";
@@ -6,6 +6,16 @@ import * as Y from "yjs";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { normalizeYjsUpdate, replaceSharedText } from "./shared-text.js";
+
+interface RoomUser {
+  socketId: string;
+  userName: string;
+}
+
+interface RemoteCursor extends RoomUser {
+  anchor: unknown;
+  head: unknown;
+}
 
 const socketUrl =
   import.meta.env.VITE_SERVER_URL ||
@@ -21,7 +31,7 @@ const getCursorColor = (socketId) => {
   return cursorColors[hash % cursorColors.length];
 };
 
-const normalizeRoomUsers = (participants) => {
+const normalizeRoomUsers = (participants: unknown): RoomUser[] => {
   if (!Array.isArray(participants)) return [];
 
   return participants.flatMap((participant, index) => {
@@ -98,7 +108,7 @@ const renderCursorOverlay = ({ content, cursors, sharedDoc, localSocketId, conte
                 <span
                   className="remote-cursor"
                   key={cursor.socketId}
-                  style={{ "--cursor-color": cursor.color }}
+                  style={{ "--cursor-color": cursor.color } as CSSProperties}
                 >
                   <span className="remote-cursor-label">{cursor.userName}</span>
                 </span>
@@ -127,22 +137,22 @@ const App = () => {
   const [userName, setUserName] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
-  const [users, setUsers] = useState([]);
-  const [remoteCursors, setRemoteCursors] = useState([]);
+  const [users, setUsers] = useState<RoomUser[]>([]);
+  const [remoteCursors, setRemoteCursors] = useState<RemoteCursor[]>([]);
   const [typing, setTyping] = useState("");
   const [joinError, setJoinError] = useState("");
   const [isPreview, setIsPreview] = useState(false);
   const [paperHeight, setPaperHeight] = useState(0);
   const [saveStatus, setSaveStatus] = useState("Saved");
   const [shareStatus, setShareStatus] = useState("");
-  const ydocRef = useRef(null);
-  const textObserverRef = useRef(null);
-  const titleObserverRef = useRef(null);
-  const updateHandlerRef = useRef(null);
-  const cursorOverlayRef = useRef(null);
-  const documentCanvasRef = useRef(null);
-  const documentMeasureRef = useRef(null);
-  const documentPageRef = useRef(null);
+  const ydocRef = useRef<Y.Doc | null>(null);
+  const textObserverRef = useRef<(() => void) | null>(null);
+  const titleObserverRef = useRef<(() => void) | null>(null);
+  const updateHandlerRef = useRef<((update: Uint8Array, origin: unknown) => void) | null>(null);
+  const cursorOverlayRef = useRef<HTMLDivElement | null>(null);
+  const documentCanvasRef = useRef<HTMLTextAreaElement | null>(null);
+  const documentMeasureRef = useRef<HTMLDivElement | null>(null);
+  const documentPageRef = useRef<HTMLElement | null>(null);
   const saveSequenceRef = useRef(0);
 
   useEffect(() => {
