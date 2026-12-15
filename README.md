@@ -24,7 +24,7 @@ A real-time collaborative editor designed for multi-user collaboration and seaml
 - React Markdown
 
 ## How It Works
-Yjs merges document edits, and Socket.IO syncs room presence, cursors, and chat. Documents and chat history are stored per room in SQLite; new participants receive the latest 100 messages. Rooms have no sign-in, so anyone with a room link can join—avoid sharing sensitive content.
+Yjs merges document edits, and Socket.IO syncs room presence, cursors, and chat. Documents and chat history are stored per room in SQLite; new participants receive the latest 100 messages. Rooms have no sign-in, so anyone with a room link can join. This is a demo, so avoid sharing sensitive content.
 
 ## Getting Started
 ### Prerequisites
@@ -44,7 +44,7 @@ npm install
 npm --prefix frontend install
 ```
 
-### Run the Application
+### Run a Collaboration Demo
 
 Open two terminals from the project root.
 
@@ -58,7 +58,7 @@ npm start
 npm --prefix frontend run dev -- --host 0.0.0.0
 ```
 
-Open the Vite localhost url `http://localhost:5173`
+Open the Vite URL `http://localhost:5173`.
 
 ## Live Demo
 
