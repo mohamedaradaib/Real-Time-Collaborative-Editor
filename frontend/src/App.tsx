@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import "./App.css";
 import io from "socket.io-client";
@@ -12,14 +12,36 @@ interface RoomUser {
   userName: string;
 }
 
+interface ChatMessage {
+  id: number;
+  userName: string;
+  text: string;
+  createdAt: string;
+}
+
 interface RemoteCursor extends RoomUser {
   anchor: unknown;
   head: unknown;
 }
 
+const isChatMessage = (value: unknown): value is ChatMessage =>
+  typeof value === "object" &&
+  value !== null &&
+  "id" in value &&
+  typeof value.id === "number" &&
+  "userName" in value &&
+  typeof value.userName === "string" &&
+  "text" in value &&
+  typeof value.text === "string" &&
+  "createdAt" in value &&
+  typeof value.createdAt === "string";
+
+const formatMessageTime = (createdAt: string) =>
+  new Date(createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
 const socketUrl =
   import.meta.env.VITE_SERVER_URL ||
-  (import.meta.env.DEV ? "http://localhost:5000" : window.location.origin);
+  window.location.origin;
 const socket = io(socketUrl);
 const cursorColors = ["#d1495b", "#2878b5", "#2a9d8f", "#a568c5", "#c87900"];
 
@@ -138,6 +160,10 @@ const App = () => {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [users, setUsers] = useState<RoomUser[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState("");
+  const [chatError, setChatError] = useState("");
+  const [chatOpen, setChatOpen] = useState(false);
   const [remoteCursors, setRemoteCursors] = useState<RemoteCursor[]>([]);
   const [typing, setTyping] = useState("");
   const [joinError, setJoinError] = useState("");
@@ -153,6 +179,7 @@ const App = () => {
   const documentCanvasRef = useRef<HTMLTextAreaElement | null>(null);
   const documentMeasureRef = useRef<HTMLDivElement | null>(null);
   const documentPageRef = useRef<HTMLElement | null>(null);
+  const chatMessagesRef = useRef<HTMLDivElement | null>(null);
   const saveSequenceRef = useRef(0);
 
   useEffect(() => {
@@ -193,6 +220,19 @@ const App = () => {
     socket.on("cursorUpdate", applyCursorUpdate);
     socket.on("cursorLeft", removeCursor);
 
+    const applyChatHistory = (history: unknown) => {
+      setChatMessages(Array.isArray(history) ? history.filter(isChatMessage) : []);
+    };
+    const applyChatMessage = (message: unknown) => {
+      if (!isChatMessage(message)) return;
+      setChatMessages((current) => [
+        ...current.filter((entry) => entry.id !== message.id),
+        message,
+      ].slice(-100));
+    };
+    socket.on("chatHistory", applyChatHistory);
+    socket.on("newMessage", applyChatMessage);
+
     socket.on("userTyping", (user) => {
       setTyping(`${user.slice(0, 8)}... is Typing`);
       setTimeout(() => setTyping(""), 2000);
@@ -205,9 +245,17 @@ const App = () => {
       socket.off("cursorState", applyCursorState);
       socket.off("cursorUpdate", applyCursorUpdate);
       socket.off("cursorLeft", removeCursor);
+      socket.off("chatHistory", applyChatHistory);
+      socket.off("newMessage", applyChatMessage);
       socket.off("userTyping");
     };
   }, []);
+
+  useEffect(() => {
+    if (chatOpen && chatMessagesRef.current) {
+      chatMessagesRef.current.scrollTop = chatMessagesRef.current.scrollHeight;
+    }
+  }, [chatMessages, chatOpen]);
 
   useEffect(() => {
     const handleBeforeUnload = () => {
@@ -303,6 +351,10 @@ const App = () => {
     setRoomId("");
     setUserName("");
     setRemoteCursors([]);
+    setChatMessages([]);
+    setChatDraft("");
+    setChatError("");
+    setChatOpen(false);
     setTitle("");
     setContent("");
     setIsPreview(false);
@@ -415,28 +467,53 @@ const App = () => {
     window.setTimeout(() => setShareStatus(""), 2000);
   };
 
+  const handleChatSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const text = chatDraft.trim();
+    if (!text) return;
+    if (!socket.connected) {
+      setChatError("Chat is disconnected. Try again when reconnected.");
+      return;
+    }
+
+    setChatError("");
+    socket.emit("sendMessage", { text }, (response) => {
+      if (response?.ok) {
+        setChatDraft((current) => current === chatDraft ? "" : current);
+      } else {
+        setChatError(response?.error || "Unable to send message.");
+      }
+    });
+  };
+
   if (!joined) {
     return (
       <div className="join-container">
         <header className="join-topbar">
           <a className="join-brand" href="/" aria-label="Real-Time Collaborative Editor home">
+            <span className="join-brand-mark" aria-hidden="true">RT</span>
             <span>Real-Time Collaborative Editor</span>
           </a>
           <a className="join-contact" href="https://github.com/mohamedaradaib/Real-Time-Collaborative-Editor">
-            Contact
+            Help
           </a>
         </header>
 
         <main className="join-content">
           <section className="join-intro" aria-labelledby="join-title">
             <h1 id="join-title" className="join-title">
-                An editor for
+                Your team&apos;s workspace,
                 <br />
-                teams to document.
+                in one place.
             </h1>
             <p className="join-description">
-              Where you can write and edit documents with your team.
+              Meet, write, and collaborate on shared documents in real time.
             </p>
+            <div className="join-features" aria-label="Features">
+              <span><i aria-hidden="true" /> Live collaboration</span>
+              <span><i aria-hidden="true" /> Shared rooms</span>
+              <span><i aria-hidden="true" /> Markdown preview</span>
+            </div>
           </section>
 
           <form
@@ -446,12 +523,13 @@ const App = () => {
               joinRoom();
             }}
           >
-            <h2>Welcome</h2>
+            <p className="join-form-eyebrow">Join workspace</p>
+            <h2>Welcome back</h2>
             <label className="visually-hidden" htmlFor="room-name">Room</label>
             <input
               id="room-name"
               type="text"
-              placeholder="Room"
+              placeholder="Room name"
               value={roomId}
               onChange={(e) => setRoomId(e.target.value)}
               autoComplete="off"
@@ -460,13 +538,13 @@ const App = () => {
             <input
               id="user-name"
               type="text"
-              placeholder="Name"
+              placeholder="Display name"
               value={userName}
               onChange={(e) => setUserName(e.target.value)}
               autoComplete="name"
             />
             {joinError && <p role="alert">{joinError}</p>}
-            <button type="submit">Enter</button>
+            <button type="submit">Join now <span aria-hidden="true">→</span></button>
           </form>
         </main>
 
@@ -478,9 +556,50 @@ const App = () => {
   }
 
   return (
-    <div className="editor-container">
+    <div className={`editor-container${chatOpen ? " chat-open" : ""}`}>
+      <nav className="app-rail" aria-label="Workspace navigation">
+        <button className="rail-brand" aria-label="Workspace home">RT</button>
+        <button
+          className={`rail-item${chatOpen ? "" : " active"}`}
+          aria-label="Documents"
+          aria-current={chatOpen ? undefined : "page"}
+        >
+          <span className="rail-icon" aria-hidden="true">▦</span>
+          <span>Docs</span>
+        </button>
+        <button
+          className={`rail-item${chatOpen ? " active" : ""}`}
+          aria-label="Chat"
+          aria-pressed={chatOpen}
+          onClick={() => setChatOpen((open) => !open)}
+        >
+          <span className="rail-icon" aria-hidden="true">▤</span>
+          <span>Chat</span>
+        </button>
+        <button className="rail-item" aria-label="People">
+          <span className="rail-icon" aria-hidden="true">♙</span>
+          <span>People</span>
+        </button>
+        <button className="rail-item" aria-label="Activity">
+          <span className="rail-icon" aria-hidden="true">◷</span>
+          <span>Activity</span>
+        </button>
+        <button className="rail-profile" aria-label={`Signed in as ${userName}`}>
+          {userName.trim().slice(0, 1).toUpperCase() || "U"}
+        </button>
+      </nav>
+
       <div className="sidebar">
+        <div className="team-header">
+          <span className="team-avatar" aria-hidden="true">{roomId.trim().slice(0, 1).toUpperCase() || "R"}</span>
+          <div>
+            <p>Workspace</p>
+            <strong>{roomId || "Untitled room"}</strong>
+          </div>
+          <button aria-label="Room options" title="Room options">•••</button>
+        </div>
         <div className="sidebar-header">
+          <p className="sidebar-section-label">Document</p>
           <div className="room-info">
             <div>
               <input
@@ -525,15 +644,37 @@ const App = () => {
 
       <div className="editor-wrapper">
         <header className="document-toolbar">
+          <div className="document-title-meta">
+            <span className="document-type-icon" aria-hidden="true">D</span>
+            <div>
+              <strong>{title || roomId || "Untitled document"}</strong>
+              <span className={saveStatus === "Save failed" ? "save-status error" : "save-status"}>{saveStatus}</span>
+            </div>
+          </div>
           <div className="document-actions">
+            <button className="people-button" type="button" aria-label={`${users.length} people in this room`}>
+              <span aria-hidden="true">♙</span>
+              {users.length}
+            </button>
+            <button
+              className={`chat-toggle-button${chatOpen ? " active" : ""}`}
+              aria-pressed={chatOpen}
+              onClick={() => setChatOpen((open) => !open)}
+            >
+              <span aria-hidden="true">▤</span>
+              Chat
+            </button>
             <button
               className="preview-toggle-button"
               aria-pressed={isPreview}
               onClick={() => setIsPreview((current) => !current)}
             >
-              {isPreview ? "Edit" : "Preview"}
+              {isPreview ? "Edit document" : "Preview"}
             </button>
-            <span className="save-status visually-hidden" aria-live="polite">{saveStatus}</span>
+            <button className="share-header-button" onClick={copyInviteLink}>
+              <span aria-hidden="true">↗</span>
+              {shareStatus || "Share"}
+            </button>
           </div>
         </header>
         <main className="document-page" ref={documentPageRef}>
@@ -587,6 +728,62 @@ const App = () => {
           </footer>
         </main>
       </div>
+      {chatOpen && (
+        <aside className="chat-panel" aria-label="Room chat">
+          <header className="chat-panel-header">
+            <div>
+              <h2>Room chat</h2>
+              <p>{roomId} · {users.length} {users.length === 1 ? "member" : "members"}</p>
+            </div>
+            <button
+              className="chat-close-button"
+              aria-label="Close chat"
+              onClick={() => setChatOpen(false)}
+            >
+              ×
+            </button>
+          </header>
+          <div className="chat-messages" ref={chatMessagesRef} role="log" aria-label="Messages" aria-live="polite">
+            {chatMessages.length === 0 ? (
+              <p className="chat-empty">No messages yet. Start the conversation.</p>
+            ) : chatMessages.map((message) => (
+              <article
+                className={`chat-message${message.userName === userName ? " own" : ""}`}
+                key={message.id}
+              >
+                <div className="chat-message-meta">
+                  <strong>{message.userName}</strong>
+                  <time dateTime={message.createdAt}>{formatMessageTime(message.createdAt)}</time>
+                </div>
+                <p>{message.text}</p>
+              </article>
+            ))}
+          </div>
+          <form className="chat-compose" onSubmit={handleChatSubmit}>
+            {chatError && <p className="chat-error" role="alert">{chatError}</p>}
+            <div className="chat-compose-row">
+              <input
+                aria-label="Write a message"
+                placeholder="Message this room"
+                value={chatDraft}
+                maxLength={2000}
+                onChange={(event) => {
+                  setChatDraft(event.target.value);
+                  if (chatError) setChatError("");
+                }}
+              />
+              <button
+                type="submit"
+                aria-label="Send message"
+                disabled={!chatDraft.trim() || !documentReady}
+              >
+                ↑
+              </button>
+            </div>
+            <span>Enter to send · 2,000 characters max</span>
+          </form>
+        </aside>
+      )}
       <footer className="app-footer">
         <span>© 2026 Real-Time Collaborative Editor | About | Terms of Service | Privacy Policy | Security | Disclosure</span>
       </footer>
