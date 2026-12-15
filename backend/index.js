@@ -40,8 +40,16 @@ database.exec(`
     title TEXT NOT NULL DEFAULT 'Untitled document',
     content TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    room_id TEXT NOT NULL,
+    user_name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    created_at TEXT NOT NULL
   )
 `);
+database.exec("CREATE INDEX IF NOT EXISTS messages_by_room ON messages (room_id, id)");
 const documentColumns = database.pragma("table_info(documents)");
 if (!documentColumns.some((column) => column.name === "content")) {
   database.exec("ALTER TABLE documents ADD COLUMN content TEXT NOT NULL DEFAULT ''");
@@ -75,6 +83,17 @@ const saveDocument = database.prepare(`
     title = excluded.title,
     content = excluded.content,
     updated_at = CURRENT_TIMESTAMP
+`);
+const getRoomMessages = database.prepare(`
+  SELECT id, user_name AS userName, text, created_at AS createdAt
+  FROM messages
+  WHERE room_id = ?
+  ORDER BY id DESC
+  LIMIT 100
+`);
+const saveMessage = database.prepare(`
+  INSERT INTO messages (room_id, user_name, text, created_at)
+  VALUES (?, ?, ?, ?)
 `);
 const createRoom = (savedDocument, roomId) => {
   const doc = new Y.Doc();
@@ -136,6 +155,7 @@ io.on("connection", (socket) => {
 
     socket.emit("documentState", Y.encodeStateAsUpdate(room.doc));
     socket.emit("cursorState", Array.from(room.cursors.values()));
+    socket.emit("chatHistory", getRoomMessages.all(roomId).reverse());
 
     io.to(roomId).emit("userJoined", Array.from(room.users, ([socketId, name]) => ({
       socketId,
@@ -175,6 +195,28 @@ io.on("connection", (socket) => {
     if (currentRoom && currentUser) {
       socket.to(currentRoom).emit("userTyping", currentUser);
     }
+  });
+
+  socket.on("sendMessage", (payload = {}, acknowledge) => {
+    const text = typeof payload?.text === "string" ? payload.text.trim() : "";
+    if (!currentRoom || !currentUser || !text || text.length > 2000) {
+      acknowledge?.({
+        ok: false,
+        error: "Messages must contain between 1 and 2000 characters.",
+      });
+      return;
+    }
+
+    const createdAt = new Date().toISOString();
+    const result = saveMessage.run(currentRoom, currentUser, text, createdAt);
+    const message = {
+      id: Number(result.lastInsertRowid),
+      userName: currentUser,
+      text,
+      createdAt,
+    };
+    io.to(currentRoom).emit("newMessage", message);
+    acknowledge?.({ ok: true });
   });
 
   socket.on("cursorUpdate", (payload = {}) => {

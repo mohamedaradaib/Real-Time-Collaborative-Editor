@@ -110,6 +110,12 @@ const joinRoom = async (client, roomId, userName) => {
   return document;
 };
 
+const joinRoomWithChatHistory = async (client, roomId, userName) => {
+  const history = nextEvent(client, "chatHistory");
+  await joinRoom(client, roomId, userName);
+  return history;
+};
+
 test("collaboration broadcasts edits and cursors, then restores saved content", {
   timeout: 25000,
 }, async () => {
@@ -177,6 +183,67 @@ test("collaboration broadcasts edits and cursors, then restores saved content", 
     const restoredDocument = await joinRoom(restoredClient, "integration-room", "Sam");
     assert.equal(restoredDocument.getText("title").toString(), "Integration notes");
     assert.equal(restoredDocument.getText("source").toString(), "Shared body");
+  } finally {
+    firstClient?.disconnect();
+    secondClient?.disconnect();
+    restoredClient?.disconnect();
+    await stopBackend(backend);
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("room chat broadcasts messages, validates input, and restores history", {
+  timeout: 25000,
+}, async () => {
+  const temporaryDirectory = mkdtempSync(path.join(os.tmpdir(), "collaborative-editor-chat-test-"));
+  const databasePath = path.join(temporaryDirectory, "editor.sqlite");
+  const port = await getFreePort();
+  const serverUrl = `http://127.0.0.1:${port}`;
+  let backend;
+  let firstClient;
+  let secondClient;
+  let restoredClient;
+
+  try {
+    backend = await startBackend(port, databasePath);
+    firstClient = await connectClient(serverUrl);
+    secondClient = await connectClient(serverUrl);
+
+    assert.deepEqual(await joinRoomWithChatHistory(firstClient, "chat-room", "Ada"), []);
+    assert.deepEqual(await joinRoomWithChatHistory(secondClient, "chat-room", "Sam"), []);
+
+    const deliveredMessage = nextEvent(secondClient, "newMessage");
+    const acknowledgement = new Promise((resolve) => {
+      firstClient.emit("sendMessage", { text: "  Hello team!  " }, resolve);
+    });
+    const [message, response] = await Promise.all([deliveredMessage, acknowledgement]);
+    assert.deepEqual(response, { ok: true });
+    assert.equal(message.id, 1);
+    assert.equal(message.userName, "Ada");
+    assert.equal(message.text, "Hello team!");
+    assert.equal(Number.isNaN(Date.parse(message.createdAt)), false);
+
+    const invalidMessageResponse = new Promise((resolve) => {
+      firstClient.emit("sendMessage", { text: " \n " }, resolve);
+    });
+    assert.equal((await invalidMessageResponse)?.ok, false);
+    const overLimitResponse = new Promise((resolve) => {
+      firstClient.emit("sendMessage", { text: "x".repeat(2001) }, resolve);
+    });
+    assert.equal((await overLimitResponse)?.ok, false);
+
+    firstClient.disconnect();
+    firstClient = null;
+    secondClient.disconnect();
+    secondClient = null;
+    await stopBackend(backend);
+    backend = await startBackend(port, databasePath);
+
+    restoredClient = await connectClient(serverUrl);
+    assert.deepEqual(
+      await joinRoomWithChatHistory(restoredClient, "chat-room", "Alex"),
+      [message]
+    );
   } finally {
     firstClient?.disconnect();
     secondClient?.disconnect();
