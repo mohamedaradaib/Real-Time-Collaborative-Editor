@@ -60,6 +60,8 @@ npm --prefix frontend run dev -- --host 0.0.0.0
 
 Open the Vite localhost url `http://localhost:5173`
 
+## Live Demo
+
 ## Screenshots
 
 ## License
