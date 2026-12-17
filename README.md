@@ -58,8 +58,6 @@ npm start
 npm --prefix frontend run dev -- --host 0.0.0.0
 ```
 
-Open the Vite URL `http://localhost:5079`.
-
 ## Live Demo
 
 ## Screenshots
