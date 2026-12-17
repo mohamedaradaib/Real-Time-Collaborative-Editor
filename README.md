@@ -7,11 +7,12 @@ A real-time collaborative editor designed for multi-user collaboration and seaml
 - Room-based collaboration with participant presence, typing indicators, live cursors, and selection highlights
 - Room chat with live message delivery and saved message history
 - Shared document titles and content, automatically saved for each room
-- GitHub-flavored Markdown preview, word count, and PDF export through the browser's print dialog
+- Markdown preview, word count, and PDF export through the browser's print dialog
 - Room links for inviting users
 
 ## Tech Stack
 - JavaScript
+- TypeScript
 - HTML
 - CSS
 - React
@@ -21,7 +22,6 @@ A real-time collaborative editor designed for multi-user collaboration and seaml
 - SQLite
 - Socket.IO
 - Yjs
-- React Markdown
 
 ## How It Works
 Yjs merges document edits, and Socket.IO syncs room presence, cursors, and chat. Documents and chat history are stored per room in SQLite; new participants receive the latest 100 messages. Rooms have no sign-in, so anyone with a room link can join. This is a demo, so avoid sharing sensitive content.
