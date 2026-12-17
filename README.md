@@ -8,7 +8,7 @@ A real-time collaborative editor designed for multi-user collaboration and seaml
 - Room chat with live message delivery and saved message history
 - Shared document titles and content, automatically saved for each room
 - GitHub-flavored Markdown preview, word count, and PDF export through the browser's print dialog
-- Copyable room links for inviting collaborators
+- Room links for inviting users
 
 ## Tech Stack
 - JavaScript
@@ -28,7 +28,7 @@ Yjs merges document edits, and Socket.IO syncs room presence, cursors, and chat.
 
 ## Getting Started
 ### Prerequisites
-- Node.js 18+
+- Node.js
 
 ### Installation
 
@@ -44,7 +44,7 @@ npm install
 npm --prefix frontend install
 ```
 
-### Run a Collaboration Demo
+### Run the Application
 
 Open two terminals from the project root.
 
