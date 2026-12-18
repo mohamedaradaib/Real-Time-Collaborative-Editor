@@ -1,6 +1,6 @@
-# Real-Time Collaborative Editor
+# Real-Time Collaborative Platform
 
-A real-time collaborative editor designed for multi-user collaboration and seamless team workflows.
+Real-Time Collaborative Platform is a shared Markdown writing app where people can edit documents and chat in the same room.
 
 ## Features
 - Live Markdown editing with concurrent changes merged automatically

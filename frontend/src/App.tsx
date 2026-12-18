@@ -490,9 +490,9 @@ const App = () => {
     return (
       <div className="join-container">
         <header className="join-topbar">
-          <a className="join-brand" href="/" aria-label="Real-Time Collaborative Editor home">
+          <a className="join-brand" href="/" aria-label="Real-Time Collaborative Platform home">
             <span className="join-brand-mark" aria-hidden="true">RT</span>
-            <span>Real-Time Collaborative Editor</span>
+            <span>Real-Time Collaborative Platform</span>
           </a>
           <a className="join-contact" href="https://github.com/mohamedaradaib/Real-Time-Collaborative-Editor">
             Help
@@ -549,7 +549,7 @@ const App = () => {
         </main>
 
         <footer className="join-footer">
-          <span>© 2026 Real-Time Collaborative Editor | About | Terms of Service | Privacy Policy | Security | Disclosure</span>
+          <span>© 2026 Real-Time Collaborative Platform | About | Terms of Service | Privacy Policy | Security | Disclosure</span>
         </footer>
       </div>
     );
@@ -785,7 +785,7 @@ const App = () => {
         </aside>
       )}
       <footer className="app-footer">
-        <span>© 2026 Real-Time Collaborative Editor | About | Terms of Service | Privacy Policy | Security | Disclosure</span>
+        <span>© 2026 Real-Time Collaborative Platform | About | Terms of Service | Privacy Policy | Security | Disclosure</span>
       </footer>
     </div>
   );
